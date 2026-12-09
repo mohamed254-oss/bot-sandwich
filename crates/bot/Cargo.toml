@@ -1,0 +1,21 @@
+[package]
+name = "sandwich-bot"
+description = "Binaire qui assemble le pipeline detect -> rank -> execute."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "bot"
+path = "src/main.rs"
+
+[dependencies]
+sandwich-core.workspace = true
+sandwich-detect.workspace = true
+sandwich-rank.workspace = true
+sandwich-execute.workspace = true
+
+[lints]
+workspace = true
