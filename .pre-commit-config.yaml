@@ -1,0 +1,21 @@
+# Installation : pip install pre-commit && pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: rustfmt
+        name: cargo fmt --check
+        entry: cargo fmt --all -- --check
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: clippy
+        name: cargo clippy -D warnings
+        entry: cargo clippy --workspace --all-targets -- -D warnings
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: tests-per-crate
+        name: un test par crate
+        entry: scripts/check-tests.sh
+        language: system
+        pass_filenames: false
