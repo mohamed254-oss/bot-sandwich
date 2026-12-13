@@ -3,36 +3,20 @@
 version = 3
 
 [[package]]
-name = "sandwich-bot"
+name = "adapters"
 version = "0.1.0"
 dependencies = [
- "sandwich-core",
- "sandwich-detect",
- "sandwich-execute",
- "sandwich-rank",
+ "core",
 ]
 
 [[package]]
-name = "sandwich-core"
+name = "core"
 version = "0.1.0"
 
 [[package]]
-name = "sandwich-detect"
+name = "strategies"
 version = "0.1.0"
 dependencies = [
- "sandwich-core",
-]
-
-[[package]]
-name = "sandwich-execute"
-version = "0.1.0"
-dependencies = [
- "sandwich-core",
-]
-
-[[package]]
-name = "sandwich-rank"
-version = "0.1.0"
-dependencies = [
- "sandwich-core",
+ "adapters",
+ "core",
 ]

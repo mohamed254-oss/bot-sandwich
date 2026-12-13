@@ -14,8 +14,13 @@ repos:
         language: system
         types: [rust]
         pass_filenames: false
-      - id: tests-per-crate
-        name: un test par crate
+      - id: tests-per-module
+        name: un test par module
         entry: scripts/check-tests.sh
+        language: system
+        pass_filenames: false
+      - id: core-deps
+        name: core sans dépendance
+        entry: scripts/check-core-deps.sh
         language: system
         pass_filenames: false

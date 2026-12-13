@@ -1,0 +1,8 @@
+{
+  "anvil_version": "1.5.1",
+  "chain_id": 31337,
+  "genesis_timestamp": 1700000000,
+  "block_1_timestamp": 1700000012,
+  "block_0_hash": "0xc56b8342e33b57477139f45874ae699b6fe1ca1a65d089b78c34dabc3206e07b",
+  "block_1_hash": "0x72f7809dbe981b9f7115771832590f7890efc011a249c107edab093fc4cadd31"
+}

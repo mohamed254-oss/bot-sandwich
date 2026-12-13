@@ -1,21 +1,22 @@
 # bot-sandwich
 
 Bot MEV en Rust, développé et testé sur un nœud [Anvil](https://book.getfoundry.sh/anvil/)
-local. Le cœur est un pipeline en trois étapes : `detect() → rank() → execute()`.
+local. Une stratégie implémente le trait `Strategy` : `detect() → rank() → execute()`.
 
-> État actuel : les trois étapes sont des stubs qui compilent et sont testés. Aucune
-> transaction n'est envoyée.
+> État actuel : interface et stubs. La liste blanche des pools est vide, le pricer
+> n'existe pas encore, aucune transaction n'est envoyée.
 
 ## Prérequis
 
-- Rust stable (installé via [rustup](https://rustup.rs)). Le fichier `rust-toolchain.toml`
-  sélectionne la bonne version et installe `rustfmt` et `clippy`.
-- [Foundry](https://book.getfoundry.sh/getting-started/installation) pour `anvil` et `cast` :
+- Rust stable via [rustup](https://rustup.rs). `rust-toolchain.toml` installe `rustfmt`
+  et `clippy`.
+- Foundry (`anvil`, `cast`) **v1.5.1**, version figée pour que le rejeu soit identique :
   ```sh
-  curl -L https://foundry.paradigm.xyz | bash
-  foundryup
+  scripts/install-foundry.sh            # installe dans ~/.foundry/bin
+  export PATH="$HOME/.foundry/bin:$PATH"
+  anvil --version                       # anvil Version: 1.5.1-...
   ```
-- [pre-commit](https://pre-commit.com) (Python) pour les hooks :
+- [pre-commit](https://pre-commit.com) pour les hooks :
   ```sh
   pip install pre-commit
   pre-commit install
@@ -31,47 +32,59 @@ cargo build --workspace
 
 ```sh
 cargo test --workspace
-scripts/check-tests.sh   # vérifie qu'aucune crate n'est sans test
+scripts/check-tests.sh        # un test par module
+scripts/check-core-deps.sh    # `cargo tree -p core` = core seul, aucun client RPC
 ```
 
 ## Lancer
 
 ```sh
-cargo run -p sandwich-bot
+cargo run -p strategies --bin bot
 ```
+
+Hors ligne et liste blanche vide : le binaire affiche `opportunités retenues : 0`.
 
 ## Anvil en local
 
+Lancer un nœud et miner un bloc à la main :
+
 ```sh
-anvil                              # nœud local sur http://127.0.0.1:8545
-cast block-number                  # 0
-cast rpc anvil_mine 1              # mine un bloc
-cast block-number                  # 1
+anvil --chain-id 31337 --timestamp 1700000000     # nœud sur http://127.0.0.1:8545
+cast block-number                                 # 0
+cast rpc evm_setNextBlockTimestamp 1700000012
+cast rpc anvil_mine 1                             # mine un bloc
+cast block 1 -f hash                              # 0x72f7809d…cadd31
 ```
 
-Ou en une commande : `scripts/anvil-smoke.sh` (démarre Anvil, mine un bloc, vérifie, arrête).
+Rejeu reproductible en une commande :
+
+```sh
+scripts/anvil-replay.sh
+```
+
+Le script démarre Anvil avec une genèse et un horodatage figés, mine un bloc, compare les
+hash des blocs 0 et 1 à `fixtures/anvil/bloc-1.json`, puis arrête Anvil. Mêmes hash à
+chaque exécution, sur toute machine avec Anvil v1.5.1. La CI le lance (job `anvil replay`).
 
 ## Arborescence
 
 ```
 .
-├── Cargo.toml              # workspace
 ├── crates/
-│   ├── core/               # types, traits, run_pipeline()
-│   ├── detect/             # detect()
-│   ├── rank/               # rank()
-│   ├── execute/            # execute()
-│   └── bot/                # binaire `bot`
-├── scripts/
-│   ├── check-tests.sh      # une crate sans test = CI rouge
-│   └── anvil-smoke.sh      # Anvil démarre et mine un bloc
+│   ├── core/          # types, trait Strategy, traits d'adaptateurs, doubles de test
+│   ├── adapters/      # implémentations des adaptateurs (async/RPC autorisés ici seulement)
+│   └── strategies/    # implémentations de Strategy, binaire `bot`
+├── research/          # notes, hors build
+├── fixtures/          # données figées (anvil/, oracle/)
+├── docs/
+├── adr/               # décisions d'architecture
+├── scripts/           # check-tests, check-core-deps, install-foundry, anvil-replay
 ├── .github/workflows/ci.yml
 ├── .pre-commit-config.yaml
-├── CLAUDE.md               # conventions (commits, branches, tests)
-└── README.md
+└── CLAUDE.md          # conventions
 ```
 
 ## Contribuer
 
-Voir [CLAUDE.md](CLAUDE.md) : conventions de commit, nommage des branches, test obligatoire
-par module. `main` est protégée, tout passe par une pull request avec CI verte.
+Voir [CLAUDE.md](CLAUDE.md). Tout passe par une pull request avec CI verte, pas de push
+direct sur `main`.

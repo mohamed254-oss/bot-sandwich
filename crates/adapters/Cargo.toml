@@ -1,6 +1,6 @@
 [package]
-name = "sandwich-detect"
-description = "Étape detect du pipeline detect -> rank -> execute."
+name = "adapters"
+description = "Implémentations des traits ChainAdapter, DexAdapter et Submitter. Seul endroit où `async` et les clients RPC sont autorisés."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

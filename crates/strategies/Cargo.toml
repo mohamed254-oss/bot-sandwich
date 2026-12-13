@@ -1,6 +1,6 @@
 [package]
-name = "sandwich-bot"
-description = "Binaire qui assemble le pipeline detect -> rank -> execute."
+name = "strategies"
+description = "Implémentations du trait Strategy et binaire `bot`."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,9 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 sandwich-core.workspace = true
-sandwich-detect.workspace = true
-sandwich-rank.workspace = true
-sandwich-execute.workspace = true
+adapters.workspace = true
 
 [lints]
 workspace = true

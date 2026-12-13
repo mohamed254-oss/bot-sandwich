@@ -1,166 +1,182 @@
-//! Types et traits partagés du pipeline `detect() -> rank() -> execute()`.
+//! Cœur du bot : types, trait [`Strategy`] et traits d'adaptateurs.
 //!
-//! Chaque étape est un trait, implémenté dans sa propre crate
-//! (`sandwich-detect`, `sandwich-rank`, `sandwich-execute`). La fonction
-//! [`run_pipeline`] les enchaîne.
+//! Le cœur est synchrone et n'a aucune dépendance : aucun client RPC, aucun
+//! runtime `async`. Les accès à la chaîne passent par [`ChainAdapter`],
+//! [`DexAdapter`] et [`Submitter`], implémentés dans la crate `adapters`.
+//! Le module [`doubles`] fournit un double de test par trait.
+
+pub mod doubles;
 
 use std::fmt;
 
-/// Transaction en attente observée dans la mempool.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingTx {
-    /// Hash de la transaction (hex, `0x...`).
-    pub hash: String,
-}
+/// Hash de transaction (32 octets).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TxHash(pub [u8; 32]);
 
-/// Opportunité repérée par l'étape de détection.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Opportunity {
-    /// Transaction cible.
-    pub target: PendingTx,
-    /// Profit brut estimé, en wei.
-    pub estimated_profit_wei: u128,
-}
-
-/// Opportunité notée par l'étape de classement.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RankedOpportunity {
-    /// Opportunité d'origine.
-    pub opportunity: Opportunity,
-    /// Score : plus il est haut, plus l'opportunité est prioritaire.
-    pub score: u128,
-}
-
-/// Résultat d'une exécution.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExecutionOutcome {
-    /// Rien n'a été envoyé (aucune opportunité, ou mode simulation).
-    Skipped,
-    /// Bundle envoyé, avec les hash des transactions.
-    Submitted(Vec<String>),
-}
-
-/// Erreur commune aux trois étapes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PipelineError {
-    /// Échec de la détection.
-    Detect(String),
-    /// Échec du classement.
-    Rank(String),
-    /// Échec de l'exécution.
-    Execute(String),
-}
-
-impl fmt::Display for PipelineError {
+impl fmt::Display for TxHash {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Detect(m) => write!(f, "detect: {m}"),
-            Self::Rank(m) => write!(f, "rank: {m}"),
-            Self::Execute(m) => write!(f, "execute: {m}"),
+        f.write_str("0x")?;
+        for b in self.0 {
+            write!(f, "{b:02x}")?;
         }
+        Ok(())
     }
 }
 
-impl std::error::Error for PipelineError {}
+/// Adresse d'une pool (20 octets).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PoolAddress(pub [u8; 20]);
 
-/// Résultat raccourci du pipeline.
-pub type Result<T> = std::result::Result<T, PipelineError>;
-
-/// Étape 1 : repérer les opportunités dans un lot de transactions.
-pub trait Detector {
-    /// Renvoie les opportunités trouvées dans `txs`.
-    fn detect(&self, txs: &[PendingTx]) -> Result<Vec<Opportunity>>;
+/// Transaction en attente vue par le [`ChainAdapter`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingTx {
+    /// Hash de la transaction.
+    pub hash: TxHash,
+    /// Pool visée par le swap.
+    pub pool: PoolAddress,
 }
 
-/// Étape 2 : noter et trier les opportunités.
-pub trait Ranker {
-    /// Renvoie les opportunités triées par score décroissant.
-    fn rank(&self, opps: Vec<Opportunity>) -> Result<Vec<RankedOpportunity>>;
+/// Réserves d'une pool à produit constant, dans le sens du swap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reserves {
+    /// Réserve du jeton vendu par la victime.
+    pub reserve_in: u128,
+    /// Réserve du jeton acheté par la victime.
+    pub reserve_out: u128,
 }
 
-/// Étape 3 : agir sur la meilleure opportunité.
-pub trait Executor {
-    /// Exécute `best`, ou ne fait rien si `None`.
-    fn execute(&self, best: Option<&RankedOpportunity>) -> Result<ExecutionOutcome>;
+/// Opportunité de sandwich sur une transaction victime.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opportunity {
+    /// Transaction victime.
+    pub victim: TxHash,
+    /// Pool où a lieu le swap.
+    pub pool: PoolAddress,
+    /// Profit attendu, en wei. Vaut 0 tant que le pricer (T1.11) n'existe pas.
+    pub expected_profit_wei: u128,
+    /// Capital à engager, en wei.
+    pub capital_wei: u128,
 }
 
-/// Enchaîne `detect() -> rank() -> execute()` sur un lot de transactions.
-pub fn run_pipeline(
-    detector: &impl Detector,
-    ranker: &impl Ranker,
-    executor: &impl Executor,
-    txs: &[PendingTx],
-) -> Result<ExecutionOutcome> {
-    let opps = detector.detect(txs)?;
-    let ranked = ranker.rank(opps)?;
-    executor.execute(ranked.first())
+/// Budget disponible pour l'étape `rank`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Capacity {
+    /// Capital libre, en wei.
+    pub capital_wei: u128,
+    /// Nombre maximal d'opportunités à garder.
+    pub max_opportunities: usize,
+}
+
+/// Liste blanche des pools autorisées. Vide aujourd'hui : aucune pool inventée.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Whitelist(Vec<PoolAddress>);
+
+impl Whitelist {
+    /// Liste blanche vide.
+    pub fn empty() -> Self {
+        Self(Vec::new())
+    }
+
+    /// Liste blanche à partir d'adresses données.
+    pub fn new(pools: Vec<PoolAddress>) -> Self {
+        Self(pools)
+    }
+
+    /// Vrai si `pool` est autorisée.
+    pub fn contains(&self, pool: &PoolAddress) -> bool {
+        self.0.contains(pool)
+    }
+}
+
+/// Résultat de l'étape `execute`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExecResult {
+    /// Bundle envoyé.
+    Sent(TxHash),
+    /// Envoi refusé avant soumission.
+    Refused(RefusalReason),
+}
+
+/// Raison d'un refus d'exécution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusalReason {
+    /// Le capital est déjà engagé sur une autre opportunité.
+    CapitalEngaged,
+    /// La pool n'est pas dans la liste blanche.
+    PoolNotWhitelisted,
+    /// Le coupe-circuit est armé.
+    KillSwitchArmed,
+}
+
+/// Erreur renvoyée par un [`Submitter`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubmitError(pub String);
+
+impl fmt::Display for SubmitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "soumission refusée : {}", self.0)
+    }
+}
+
+impl std::error::Error for SubmitError {}
+
+/// Vue de la chaîne : bloc courant, mempool, DEX.
+pub trait ChainAdapter {
+    /// Numéro du dernier bloc connu.
+    fn block_number(&self) -> u64;
+    /// Transactions en attente.
+    fn pending_txs(&self) -> Vec<PendingTx>;
+    /// Accès au DEX.
+    fn dex(&self) -> &dyn DexAdapter;
+}
+
+/// Accès à un DEX à produit constant.
+pub trait DexAdapter {
+    /// Réserves de `pool`, ou `None` si la pool est inconnue.
+    fn reserves(&self, pool: &PoolAddress) -> Option<Reserves>;
+}
+
+/// Envoi d'un bundle pour une opportunité.
+pub trait Submitter {
+    /// Soumet le bundle de `opp` et renvoie le hash de la transaction de tête.
+    fn submit(&self, opp: &Opportunity) -> Result<TxHash, SubmitError>;
+}
+
+/// Stratégie : `detect() -> rank() -> execute()`.
+pub trait Strategy {
+    /// Repère les opportunités dans l'état de la chaîne.
+    fn detect(&self, state: &dyn ChainAdapter) -> Vec<Opportunity>;
+    /// Filtre et trie les opportunités selon le budget.
+    fn rank(&self, opps: Vec<Opportunity>, budget: &Capacity) -> Vec<Opportunity>;
+    /// Exécute une opportunité via `sub`.
+    fn execute(&self, opp: &Opportunity, sub: &dyn Submitter) -> ExecResult;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    struct OneOpp;
-    impl Detector for OneOpp {
-        fn detect(&self, txs: &[PendingTx]) -> Result<Vec<Opportunity>> {
-            Ok(txs
-                .iter()
-                .map(|t| Opportunity {
-                    target: t.clone(),
-                    estimated_profit_wei: 1,
-                })
-                .collect())
-        }
-    }
-
-    struct Identity;
-    impl Ranker for Identity {
-        fn rank(&self, opps: Vec<Opportunity>) -> Result<Vec<RankedOpportunity>> {
-            Ok(opps
-                .into_iter()
-                .map(|o| RankedOpportunity {
-                    score: o.estimated_profit_wei,
-                    opportunity: o,
-                })
-                .collect())
-        }
-    }
-
-    struct Echo;
-    impl Executor for Echo {
-        fn execute(&self, best: Option<&RankedOpportunity>) -> Result<ExecutionOutcome> {
-            Ok(match best {
-                Some(b) => ExecutionOutcome::Submitted(vec![b.opportunity.target.hash.clone()]),
-                None => ExecutionOutcome::Skipped,
-            })
-        }
-    }
-
-    struct Failing;
-    impl Detector for Failing {
-        fn detect(&self, _: &[PendingTx]) -> Result<Vec<Opportunity>> {
-            Err(PipelineError::Detect("boom".into()))
-        }
+    #[test]
+    fn tx_hash_displays_as_lowercase_hex() {
+        let mut bytes = [0u8; 32];
+        bytes[0] = 0xab;
+        bytes[31] = 0x01;
+        assert_eq!(
+            TxHash(bytes).to_string(),
+            "0xab00000000000000000000000000000000000000000000000000000000000001"
+        );
     }
 
     #[test]
-    fn pipeline_passes_best_to_executor() {
-        let txs = [PendingTx {
-            hash: "0xabc".into(),
-        }];
-        let out = run_pipeline(&OneOpp, &Identity, &Echo, &txs).unwrap();
-        assert_eq!(out, ExecutionOutcome::Submitted(vec!["0xabc".into()]));
+    fn empty_whitelist_accepts_no_pool() {
+        assert!(!Whitelist::empty().contains(&PoolAddress([0; 20])));
+        assert!(!Whitelist::empty().contains(&PoolAddress([0xff; 20])));
     }
 
     #[test]
-    fn pipeline_skips_when_nothing_detected() {
-        let out = run_pipeline(&OneOpp, &Identity, &Echo, &[]).unwrap();
-        assert_eq!(out, ExecutionOutcome::Skipped);
-    }
-
-    #[test]
-    fn pipeline_propagates_errors() {
-        let err = run_pipeline(&Failing, &Identity, &Echo, &[]).unwrap_err();
-        assert_eq!(err.to_string(), "detect: boom");
+    fn whitelist_accepts_only_listed_pools() {
+        let wl = Whitelist::new(vec![PoolAddress([1; 20])]);
+        assert!(wl.contains(&PoolAddress([1; 20])));
+        assert!(!wl.contains(&PoolAddress([2; 20])));
     }
 }

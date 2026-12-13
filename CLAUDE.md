@@ -4,17 +4,18 @@ Règles pour toute personne (ou agent) qui travaille dans ce dépôt.
 
 ## Architecture
 
-Workspace Rust, pipeline en trois étapes, une crate par étape :
-
-| Crate | Rôle |
+| Chemin | Rôle |
 |---|---|
-| `crates/core` | Types partagés, traits `Detector` / `Ranker` / `Executor`, `run_pipeline()` |
-| `crates/detect` | `detect()` : repère les opportunités dans la mempool |
-| `crates/rank` | `rank()` : note et trie les opportunités |
-| `crates/execute` | `execute()` : construit et envoie le bundle |
-| `crates/bot` | Binaire `bot` qui assemble le pipeline |
+| `crates/core` | Cœur synchrone : types, trait `Strategy`, traits `ChainAdapter` / `DexAdapter` / `Submitter`, doubles de test (`core::doubles`). **Aucune dépendance**, donc aucun client RPC. |
+| `crates/adapters` | Implémentations des traits d'adaptateurs. Seul endroit où `async` et un client RPC sont permis. |
+| `crates/strategies` | Implémentations de `Strategy` et binaire `bot`. |
+| `research/` | Notes et notebooks, hors build. |
+| `fixtures/` | Données de test figées (`fixtures/anvil/`, `fixtures/oracle/`). |
+| `docs/` | Documentation. |
+| `adr/` | Décisions d'architecture. Une formule du pricer s'implémente telle qu'écrite dans son ADR. |
 
-Une nouvelle étape ou un nouveau domaine = une nouvelle crate dans `crates/`.
+Le paquet du cœur s'appelle `core` (`cargo tree -p core`) et s'importe sous le nom
+`sandwich_core` pour ne pas masquer la bibliothèque standard.
 
 ## Avant chaque commit
 
@@ -23,49 +24,61 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 scripts/check-tests.sh
+scripts/check-core-deps.sh
 ```
 
 Le hook pre-commit lance tout ça (`pre-commit install`). Ne jamais le contourner
 avec `--no-verify`.
 
-## Tests : obligatoires par module
+## Règles de code
 
-- Chaque crate contient au moins un `#[test]`. La CI échoue sinon (`scripts/check-tests.sh`).
-- Chaque nouveau module (`mod foo;`) arrive avec son bloc `#[cfg(test)] mod tests` dans
-  le même fichier, ou des tests d'intégration dans `crates/<crate>/tests/`.
+- **Aucun `unwrap()` hors tests.** Appliqué par clippy (`unwrap_used = "deny"`,
+  `allow-unwrap-in-tests` dans `clippy.toml`). Pas de `expect()` pour le contourner
+  dans le chemin d'exécution : propager l'erreur ou la transformer en refus.
+- **`core` n'a aucune dépendance.** `scripts/check-core-deps.sh` échoue sinon.
+- **`async` uniquement dans `adapters`.**
+- **Aucune dépendance ajoutée sans justification** dans la description de la PR : pourquoi
+  elle est nécessaire maintenant, et pourquoi pas la bibliothèque standard. Pas de
+  dépendance « au cas où ».
+- **Aucune pool inventée.** La liste blanche est vide tant qu'une pool n'a pas été validée.
+
+## Tests : un test par module, obligatoire
+
+- Chaque module (fichier de `src/` qui contient du code, hors `main.rs`) contient un
+  `#[cfg(test)] mod tests` avec au moins un `#[test]`. `scripts/check-tests.sh` fait
+  échouer la CI sinon.
+- Un test compare à un oracle indépendant : valeur calculée à la main, fixture, simulation.
+  Un test dont l'oracle est la fonction testée ne vaut rien.
 - Une correction de bug arrive avec un test qui échouait avant la correction.
 - Les tests qui ont besoin d'Anvil sont marqués `#[ignore]` et lancés avec
   `cargo test -- --ignored` quand Anvil tourne.
 
-## Conventions de commit
+## Branches
 
-Format [Conventional Commits](https://www.conventionalcommits.org/fr/) :
+Trois préfixes seulement :
 
 ```
-<type>(<portée>): <résumé à l'impératif, ≤ 72 caractères>
+feat/<description-en-kebab-case>   nouvelle fonctionnalité, outillage, doc
+fix/<description-en-kebab-case>    correction de bug
+test/<description-en-kebab-case>   tests seuls
 ```
 
-- Types : `feat`, `fix`, `refactor`, `test`, `docs`, `ci`, `chore`, `perf`.
-- Portée : le nom de la crate sans préfixe (`core`, `detect`, `rank`, `execute`, `bot`)
-  ou `repo` pour ce qui touche tout le dépôt.
-- Exemple : `feat(detect): décoder les swaps Uniswap V2`.
+Une branche par tâche, partie de `main` à jour.
+
+## Commits
+
+- Résumé **à l'impératif, en français**, ≤ 72 caractères. Ex. : `Ajouter le double de test du Submitter`.
+- Corps facultatif : le pourquoi, pas le quoi.
 - Un commit = un changement cohérent qui compile et passe les tests.
-
-## Nommage des branches
-
-```
-<type>/<description-courte-en-kebab-case>
-```
-
-- Mêmes types que les commits : `feat/detect-uniswap-v2`, `fix/rank-overflow`,
-  `ci/cache-cargo`, `docs/readme-anvil`.
-- Une branche par tâche. On part toujours de `main` à jour.
 
 ## Règles de `main`
 
-- `main` est protégée : pas de push direct, merge uniquement via pull request.
-- La CI (`rustfmt`, `clippy`, `build + tests`) doit être verte pour merger.
+- Pas de push direct sur `main` : merge uniquement via pull request.
+- La CI (`rustfmt`, `clippy`, `build + tests`, `anvil replay`) doit être verte pour merger.
 - Squash merge, branche supprimée après merge.
+- État au 2026-12-13 : GitHub refuse la protection de branche sur ce dépôt privé en plan
+  gratuit (HTTP 403). Tant que ce n'est pas réglé, ces règles sont une discipline, pas un
+  blocage technique.
 
 ## Sécurité
 
