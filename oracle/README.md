@@ -11,5 +11,10 @@ scripts/oracle-lab.sh fixtures/lab/controle.json --check
 Le code Uniswap (GPL-3.0) n'est pas copié dans le dépôt : il est téléchargé à un commit
 figé dans `.cache/`.
 
-Reste à faire, en attente de l'ADR qui définit `(x, y, a, Δx, s)`, `r` et `u` :
-le générateur des 200 cas (T1.9) et la conversion d'un cas en appel `play`.
+
+Générer les cas (T1.9) et les rejouer sur Anvil (T1.10) :
+
+```sh
+scripts/gen-oracle-cases.sh                       # fixtures/oracle/cas-*.json
+scripts/oracle-lab.sh fixtures/oracle --check     # 200 Π, comparés à revm
+```

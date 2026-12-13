@@ -53,8 +53,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: scripts/install-foundry.sh "$HOME/.foundry/bin"
       - run: echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
       - run: scripts/anvil-replay.sh
       - name: banc Uniswap v2 contre des valeurs calculées à la main
         run: scripts/oracle-lab.sh fixtures/lab/controle.json --check
+      - name: T1.9 les 200 cas se régénèrent à l'identique (seed fixe, revm)
+        run: |
+          scripts/gen-oracle-cases.sh "$RUNNER_TEMP/regen"
+          for f in fixtures/oracle/cas-*.json; do cmp "$f" "$RUNNER_TEMP/regen/$(basename "$f")"; done
+          [ "$(ls "$RUNNER_TEMP/regen" | wc -l)" -eq 200 ]
+      - name: T1.10 les 200 Π rejoués sur Anvil égalent la simulation revm
+        run: scripts/oracle-lab.sh fixtures/oracle --check > "$RUNNER_TEMP/pi.jsonl" && diff "$RUNNER_TEMP/pi.jsonl" fixtures/oracle/pi-anvil.jsonl

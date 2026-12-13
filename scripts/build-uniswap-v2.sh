@@ -2,7 +2,8 @@
 # Compile Uniswap v2-core (commit figé) avec solc 0.5.16, comme en production
 # (optimiseur, 999999 runs). Le code Uniswap (GPL-3.0) n'est pas copié dans le
 # dépôt : il est téléchargé dans .cache/.
-# Sortie : .cache/uniswap-v2/out/{UniswapV2Factory,ERC20}.bin
+# Compile aussi le banc oracle/SandwichLab.sol avec solc 0.8.28.
+# Sorties : .cache/uniswap-v2/out/{UniswapV2Factory,ERC20}.bin, .cache/oracle/SandwichLab.bin
 set -euo pipefail
 cd "$(dirname "$0")/.."
 COMMIT=6a9e7c97860676e0992f22a49665760444c1cdf5
@@ -26,4 +27,11 @@ rm -rf "$CACHE/out"
   --overwrite -o "$CACHE/out" \
   "$CACHE/v2-core/contracts/UniswapV2Factory.sol" \
   "$CACHE/v2-core/contracts/test/ERC20.sol" >/dev/null
-ls "$CACHE/out/UniswapV2Factory.bin" "$CACHE/out/ERC20.bin"
+SOLC08=.cache/solc/solc-0.8.28
+if [ ! -x "$SOLC08" ]; then
+  curl -fsSL -o "$SOLC08" \
+    https://github.com/ethereum/solidity/releases/download/v0.8.28/solc-static-linux
+  chmod +x "$SOLC08"
+fi
+"$SOLC08" --optimize --via-ir --bin --overwrite -o .cache/oracle oracle/SandwichLab.sol >/dev/null
+ls "$CACHE/out/UniswapV2Factory.bin" "$CACHE/out/ERC20.bin" .cache/oracle/SandwichLab.bin
