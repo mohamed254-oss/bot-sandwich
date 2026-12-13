@@ -71,3 +71,9 @@ mod tests {
         assert!(DryRunSubmitter.submit(&opp).is_err());
     }
 }
+
+/// Preuve T1.2 : ce code ne compile pas, la CI doit être rouge.
+pub fn ne_compile_pas() {
+    let x: u8 = "a";
+    let _ = x;
+}
