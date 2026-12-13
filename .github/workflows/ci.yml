@@ -56,3 +56,5 @@ jobs:
       - run: scripts/install-foundry.sh "$HOME/.foundry/bin"
       - run: echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
       - run: scripts/anvil-replay.sh
+      - name: banc Uniswap v2 contre des valeurs calculées à la main
+        run: scripts/oracle-lab.sh fixtures/lab/controle.json --check

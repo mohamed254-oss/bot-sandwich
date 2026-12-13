@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Compile Uniswap v2-core (commit figé) avec solc 0.5.16, comme en production
+# (optimiseur, 999999 runs). Le code Uniswap (GPL-3.0) n'est pas copié dans le
+# dépôt : il est téléchargé dans .cache/.
+# Sortie : .cache/uniswap-v2/out/{UniswapV2Factory,ERC20}.bin
+set -euo pipefail
+cd "$(dirname "$0")/.."
+COMMIT=6a9e7c97860676e0992f22a49665760444c1cdf5
+CACHE=.cache/uniswap-v2
+SOLC=.cache/solc/solc-0.5.16
+mkdir -p "$CACHE" .cache/solc
+
+if [ ! -x "$SOLC" ]; then
+  curl -fsSL -o "$SOLC" \
+    https://github.com/ethereum/solidity/releases/download/v0.5.16/solc-static-linux
+  chmod +x "$SOLC"
+fi
+
+if [ ! -d "$CACHE/v2-core/.git" ]; then
+  git clone -q https://github.com/Uniswap/v2-core.git "$CACHE/v2-core"
+fi
+git -C "$CACHE/v2-core" checkout -q "$COMMIT"
+
+rm -rf "$CACHE/out"
+"$SOLC" --optimize --optimize-runs 999999 --evm-version istanbul --bin \
+  --overwrite -o "$CACHE/out" \
+  "$CACHE/v2-core/contracts/UniswapV2Factory.sol" \
+  "$CACHE/v2-core/contracts/test/ERC20.sol" >/dev/null
+ls "$CACHE/out/UniswapV2Factory.bin" "$CACHE/out/ERC20.bin"
