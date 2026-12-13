@@ -45,3 +45,14 @@ jobs:
       - run: cargo build --workspace --all-targets --locked
       - run: cargo test --workspace --locked
       - run: scripts/check-tests.sh
+      - name: core sans dépendance (aucun client RPC)
+        run: scripts/check-core-deps.sh
+
+  anvil:
+    name: anvil replay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/install-foundry.sh "$HOME/.foundry/bin"
+      - run: echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
+      - run: scripts/anvil-replay.sh

@@ -1,11 +1,16 @@
 [package]
-name = "sandwich-core"
-description = "Types et traits partagés du pipeline detect -> rank -> execute."
+name = "core"
+description = "Cœur synchrone : types, trait Strategy, traits d'adaptateurs et leurs doubles de test. Aucun client RPC."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[lib]
+name = "sandwich_core"
+
+# Aucune dépendance : c'est ce que vérifie scripts/check-core-deps.sh.
 
 [lints]
 workspace = true

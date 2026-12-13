@@ -1,12 +1,6 @@
 [workspace]
 resolver = "2"
-members = [
-    "crates/core",
-    "crates/detect",
-    "crates/rank",
-    "crates/execute",
-    "crates/bot",
-]
+members = ["crates/core", "crates/adapters", "crates/strategies"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,10 +10,11 @@ license = "UNLICENSED"
 publish = false
 
 [workspace.dependencies]
-sandwich-core = { path = "crates/core" }
-sandwich-detect = { path = "crates/detect" }
-sandwich-rank = { path = "crates/rank" }
-sandwich-execute = { path = "crates/execute" }
+# Le paquet s'appelle `core` (cf. `cargo tree -p core`) ; on l'importe sous le nom
+# `sandwich_core` pour ne pas masquer la bibliothèque standard `core`.
+sandwich-core = { package = "core", path = "crates/core" }
+adapters = { path = "crates/adapters" }
+strategies = { path = "crates/strategies" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -27,3 +22,5 @@ missing_docs = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+# Règle du dépôt : aucun `unwrap()` hors tests (voir clippy.toml).
+unwrap_used = "deny"
