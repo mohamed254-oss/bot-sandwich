@@ -9,6 +9,8 @@ Règles pour toute personne (ou agent) qui travaille dans ce dépôt.
 | `crates/core` | Cœur synchrone : types, trait `Strategy`, traits `ChainAdapter` / `DexAdapter` / `Submitter`, doubles de test (`core::doubles`). **Aucune dépendance**, donc aucun client RPC. |
 | `crates/adapters` | Implémentations des traits d'adaptateurs. Seul endroit où `async` et un client RPC sont permis. |
 | `crates/strategies` | Implémentations de `Strategy` et binaire `bot`. |
+| `crates/oracle` | Outillage de l'oracle : simulation revm du banc et générateur des cas (`gen-cases`). Hors chemin d'exécution du bot. |
+| `oracle/` | Banc Solidity de l'oracle : rejoue achat / victime / vente sur une vraie paire Uniswap v2 (`scripts/oracle-lab.sh`). |
 | `research/` | Notes et notebooks, hors build. |
 | `fixtures/` | Données de test figées (`fixtures/anvil/`, `fixtures/oracle/`). |
 | `docs/` | Documentation. |

@@ -6,6 +6,7 @@
 //! Le module [`doubles`] fournit un double de test par trait.
 
 pub mod doubles;
+pub mod pricer;
 
 use std::fmt;
 

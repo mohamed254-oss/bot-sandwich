@@ -1,0 +1,23 @@
+[package]
+name = "oracle"
+description = "Générateur de cas de l'oracle par simulation revm (T1.9) et lecture des fixtures."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gen-cases"
+path = "src/main.rs"
+
+[dependencies]
+revm = "43.0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+sandwich-core.workspace = true

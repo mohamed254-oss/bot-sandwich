@@ -55,11 +55,25 @@ impl Strategy for SandwichStrategy {
             .collect()
     }
 
+    /// ADR-001 §3 : ordre par EV marginale par dollar déployé (profit / capital),
+    /// sous contrainte de capacité : on retient dans cet ordre tant que le capital
+    /// cumulé tient dans le budget, au plus `max_opportunities`.
     fn rank(&self, mut opps: Vec<Opportunity>, budget: &Capacity) -> Vec<Opportunity> {
-        opps.retain(|o| o.expected_profit_wei > 0 && o.capital_wei <= budget.capital_wei);
-        opps.sort_by_key(|o| std::cmp::Reverse(o.expected_profit_wei));
-        opps.truncate(budget.max_opportunities);
-        opps
+        opps.retain(|o| o.expected_profit_wei > 0);
+        let per_dollar = |o: &Opportunity| o.expected_profit_wei as f64 / o.capital_wei as f64;
+        opps.sort_by(|a, b| per_dollar(b).total_cmp(&per_dollar(a)));
+        let mut left = budget.capital_wei;
+        let mut kept = Vec::new();
+        for o in opps {
+            if kept.len() == budget.max_opportunities {
+                break;
+            }
+            if o.capital_wei <= left {
+                left -= o.capital_wei;
+                kept.push(o);
+            }
+        }
+        kept
     }
 
     fn execute(&self, opp: &Opportunity, sub: &dyn Submitter) -> ExecResult {
@@ -151,21 +165,52 @@ mod tests {
     }
 
     #[test]
-    fn rank_sorts_by_profit_filters_budget_and_truncates() {
+    fn rank_orders_by_return_per_dollar_not_absolute_profit() {
+        // ADR-001 §7 : 10 opportunités dont le rendement marginal est inversé par
+        // rapport au profit absolu. Opportunité i : profit 100·i, capital 100·i²,
+        // donc rendement 1/i : la plus rentable par dollar est la plus petite en profit.
         let s = SandwichStrategy::new(Whitelist::empty());
-        let opps = vec![
-            opp(1, POOL_A, 5, 10),
-            opp(2, POOL_A, 9, 10),
-            opp(3, POOL_A, 0, 1),     // pas de profit : écarté
-            opp(4, POOL_A, 100, 500), // trop cher : écarté
-            opp(5, POOL_A, 7, 10),
-        ];
+        let opps: Vec<_> = (1..=10u8)
+            .rev()
+            .map(|i| opp(i, POOL_A, 100 * i as u128, 100 * (i as u128).pow(2)))
+            .collect();
         let budget = Capacity {
-            capital_wei: 100,
-            max_opportunities: 2,
+            capital_wei: u128::MAX,
+            max_opportunities: 10,
         };
         let victims: Vec<_> = s.rank(opps, &budget).iter().map(|o| o.victim).collect();
-        assert_eq!(victims, vec![TxHash([2; 32]), TxHash([5; 32])]);
+        let expected: Vec<_> = (1..=10u8).map(|i| TxHash([i; 32])).collect();
+        assert_eq!(victims, expected);
+    }
+
+    #[test]
+    fn rank_respects_cumulative_capacity_and_count() {
+        let s = SandwichStrategy::new(Whitelist::empty());
+        let opps = vec![
+            opp(1, POOL_A, 50, 100), // 0,5 / $
+            opp(2, POOL_A, 90, 100), // 0,9 / $
+            opp(3, POOL_A, 0, 1),    // pas de profit : écarté
+            opp(4, POOL_A, 70, 100), // 0,7 / $
+            opp(5, POOL_A, 60, 50),  // 1,2 / $
+        ];
+        // Budget 160 : 5 (50) puis 2 (100) ; 4 ne tient plus (reste 10).
+        let budget = Capacity {
+            capital_wei: 160,
+            max_opportunities: 3,
+        };
+        let victims: Vec<_> = s
+            .rank(opps.clone(), &budget)
+            .iter()
+            .map(|o| o.victim)
+            .collect();
+        assert_eq!(victims, vec![TxHash([5; 32]), TxHash([2; 32])]);
+        // Limite de nombre : une seule.
+        let one = Capacity {
+            capital_wei: 1_000,
+            max_opportunities: 1,
+        };
+        let victims: Vec<_> = s.rank(opps, &one).iter().map(|o| o.victim).collect();
+        assert_eq!(victims, vec![TxHash([5; 32])]);
     }
 
     #[test]
