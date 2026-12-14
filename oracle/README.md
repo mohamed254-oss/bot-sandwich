@@ -1,7 +1,8 @@
 # oracle
 
 Banc d'essai de l'oracle (bloc 2). `SandwichLab.sol` crée une paire Uniswap v2 neuve
-(bytecode officiel v2-core compilé par `scripts/build-uniswap-v2.sh`, solc 0.5.16), joue
+(v2-core officiel compilé par `scripts/build-uniswap-v2.sh`, solc 0.5.16, frais ramenés
+à zéro par une seule modification documentée, ADR-001 §7), joue
 achat de tête / victime / vente de queue, et mesure Π par différence de soldes.
 
 ```sh

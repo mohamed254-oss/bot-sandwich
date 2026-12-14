@@ -1,18 +1,18 @@
 [
   {
-    "note": "x = y = 1000e18, a = dx = 10e18, minOut = 0. Attendus calculés à la main avec getAmountOut (997/1000), arrondis entiers.",
+    "note": "Pool à frais nuls (ADR-001 §7). x = y = 1000e18, a = dx = 10e18, minOut = 0. Attendus calculés à la main : out = in·R_out / (R_in + in), arrondi entier inférieur.",
     "x": "1000000000000000000000", "y": "1000000000000000000000",
     "a": "10000000000000000000", "dx": "10000000000000000000", "min_out": "0",
-    "expect": {"profit": "137216192144434210", "front_out": "9871580343970612988",
-               "victim_out": "9678304601086907446", "back_out": "10137216192144434210",
+    "expect": {"profit": "198000392079984316", "front_out": "9900990099009900990",
+               "victim_out": "9706853038245000970", "back_out": "10198000392079984316",
                "victim_reverted": false}
   },
   {
-    "note": "Même pool, la victime exige 9.7e18 : elle reverte après l'achat de tête ; l'attaquant perd les frais aller-retour.",
+    "note": "Même pool, la victime exige 9.71e18 > 9.7068e18 : elle reverte ; l'aller-retour de l'attaquant perd 1 wei d'arrondi.",
     "x": "1000000000000000000000", "y": "1000000000000000000000",
-    "a": "10000000000000000000", "dx": "10000000000000000000", "min_out": "9700000000000000000",
-    "expect": {"profit": "-59320350378407100", "front_out": "9871580343970612988",
-               "victim_out": "0", "back_out": "9940679649621592900",
+    "a": "10000000000000000000", "dx": "10000000000000000000", "min_out": "9710000000000000000",
+    "expect": {"profit": "-1", "front_out": "9900990099009900990",
+               "victim_out": "0", "back_out": "9999999999999999999",
                "victim_reverted": true}
   }
 ]

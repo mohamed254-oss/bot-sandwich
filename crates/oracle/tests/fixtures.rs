@@ -67,34 +67,27 @@ fn twenty_limit_cases_including_exact_r_half_s() {
     for c in cases.iter().filter(|c| c.kind == Kind::RHalfS) {
         assert_eq!(c.r, c.s / 2.0, "cas {} : r ≠ s/2", c.id);
     }
-    for c in cases.iter().filter(|c| c.kind == Kind::SmallX) {
-        assert!(big(&c.x) < 100_000, "cas {} : x = {}", c.id, c.x);
-    }
-    let max_u_normal = cases
-        .iter()
-        .filter(|c| c.kind == Kind::Normal)
-        .map(|c| c.u)
-        .fold(0.0, f64::max);
     for c in cases.iter().filter(|c| c.kind == Kind::LargeU) {
+        assert!(c.u >= 10.0, "cas {} : u = {}", c.id, c.u);
+    }
+    for c in cases.iter().filter(|c| c.kind == Kind::SmallX) {
+        // 1 USD = 1e18 unités.
         assert!(
-            c.u > max_u_normal,
-            "cas {} : u = {} pas plus grand que les cas normaux",
+            big(&c.x) <= 1_000_000_000_000_000_000,
+            "cas {} : x = {}",
             c.id,
-            c.u
+            c.x
         );
     }
 }
 
 #[test]
-fn inputs_are_consistent() {
+fn inputs_follow_adr_notations() {
     for c in load() {
-        let (x, a, dx) = (big(&c.x), big(&c.a), big(&c.dx));
-        assert!(x > 1_000 && dx > 0, "cas {}", c.id);
-        assert!(
-            a >= 1 && a <= big(&c.a_max),
-            "cas {} : a hors [1, a_max]",
-            c.id
-        );
+        let (x, a, dx) = (big(&c.x) as f64, big(&c.a) as f64, big(&c.dx) as f64);
+        assert!(x > 0.0 && a >= 1.0 && dx >= 1.0, "cas {}", c.id);
+        assert_eq!(c.r, a / x, "cas {} : r ≠ a/x", c.id);
+        assert_eq!(c.u, dx / x, "cas {} : u ≠ Δx/x", c.id);
         assert!(big(&c.min_out) <= big(&c.victim_out_alone), "cas {}", c.id);
         assert!(!c.revm.victim_reverted, "cas {} : la victime reverte", c.id);
         assert!(big(&c.revm.victim_out) >= big(&c.min_out), "cas {}", c.id);

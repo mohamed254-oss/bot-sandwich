@@ -1,12 +1,14 @@
 //! Cas de l'oracle : schéma des fixtures `fixtures/oracle/cas-NNN.json` et générateur.
 //!
-//! Définitions (validées le 2026-12-13) :
-//! - `x`, `y` : réserves de la pool ; `a` : achat de tête ; `dx` (Δx) : vente de la victime ;
-//! - `s` : tolérance de slippage de la victime, `min_out = (1 − s) × out_sans_sandwich` ;
-//! - `u = Δx / x` ; `r = 1 − (out_sans_sandwich / Δx) / (y / x)` (impact de la victime seule).
+//! Notations de l'ADR-001, annexe A : `x`, `y` réserves (x = actif de cotation) ;
+//! `a` achat du searcher ; `dx` (Δx) vente de la victime ; `s` tolérance de slippage ;
+//! `r = a/x` ; `u = Δx/x`. Pool à produit constant **à frais nuls** (ADR-001 §7).
 //!
-//! Toutes les sorties (`out_sans_sandwich`, `a_max`, Π) viennent de la simulation revm,
-//! jamais d'une formule. Un cas est rejeté si `r > s/2`.
+//! La victime exige `min_out = (1 − s) × out_sans_sandwich`, où `out_sans_sandwich` est
+//! simulé. Toutes les sorties (Π compris) viennent de la simulation revm, jamais de la
+//! formule. Un tirage est rejeté si `r > s/2` (T1.9) ou si la victime reverte.
+//!
+//! Montants : entiers bruts, 1 unité = 1e-18 USD pour l'actif x.
 
 use revm::primitives::U256;
 use serde::{Deserialize, Serialize};
@@ -26,9 +28,9 @@ pub enum Kind {
     Normal,
     /// Cas limite : `r = s/2` exactement.
     RHalfS,
-    /// Cas limite : `u` aussi grand que la règle `r ≤ s/2` le permet.
+    /// Cas limite : `u = Δx/x` très grand (10 à 10 000).
     LargeU,
-    /// Cas limite : réserve `x` de quelques milliers de wei.
+    /// Cas limite : réserve `x` très petite (1e-3 à 1 USD).
     SmallX,
 }
 
@@ -72,12 +74,10 @@ pub struct Case {
     pub min_out: String,
     /// `Δx / x`.
     pub u: f64,
-    /// Impact de prix de la victime seule.
+    /// `a / x`.
     pub r: f64,
     /// Y que la victime reçoit sans sandwich (simulé).
     pub victim_out_alone: String,
-    /// Plus grand achat de tête qui laisse passer la victime (simulé).
-    pub a_max: String,
     /// Résultat simulé par revm.
     pub revm: Outcome,
 }
@@ -126,97 +126,66 @@ fn f64_u256(v: f64) -> U256 {
 }
 
 const PPB: u64 = 1_000_000_000;
-/// Plafond des montants : les réserves Uniswap v2 tiennent sur 112 bits.
-const CAP: u128 = 1 << 110;
+/// 1 USD en unités brutes.
+const USD: f64 = 1e18;
 
 /// Paramètres tirés avant simulation.
 struct Draw {
     kind: Kind,
     x: U256,
     y: U256,
+    a: U256,
     dx: U256,
-    /// `s` en milliardièmes, sauf pour `RHalfS` où `s = 2r`.
+    /// `s` en milliardièmes ; `None` pour `RHalfS`, où `s = 2a/x` exactement.
     s_ppb: Option<u64>,
 }
 
 fn draw(kind: Kind, rng: &mut Rng) -> Draw {
-    let (x, y, u, s) = match kind {
+    // (x en USD, y, u, s) ; r est tiré ensuite dans (0, s/2].
+    let (x_usd, y_usd, u, s) = match kind {
         Kind::Normal => (
-            rng.log10(15.0, 24.0),
-            rng.log10(15.0, 24.0),
-            rng.log10(-6.0, -0.3),
-            Some(rng.range(0.001, 0.5)),
+            rng.log10(3.0, 7.0),
+            rng.log10(3.0, 7.0),
+            rng.log10(-5.0, -0.3),
+            Some(rng.range(0.001, 0.2)),
         ),
         Kind::RHalfS => (
-            rng.log10(15.0, 24.0),
-            rng.log10(15.0, 24.0),
-            rng.log10(-5.0, -0.5),
+            rng.log10(3.0, 7.0),
+            rng.log10(3.0, 7.0),
+            rng.log10(-4.0, -1.0),
             None,
         ),
         Kind::LargeU => (
-            rng.log10(15.0, 24.0),
-            rng.log10(15.0, 24.0),
-            rng.range(0.6, 0.97),
-            Some(rng.range(0.97, 0.999)),
+            rng.log10(3.0, 5.0),
+            rng.log10(3.0, 7.0),
+            rng.log10(1.0, 4.0),
+            Some(rng.range(0.001, 0.2)),
         ),
         Kind::SmallX => (
-            rng.range(1_001.0, 100_000.0),
-            rng.log10(15.0, 20.0),
-            rng.range(0.01, 0.3),
-            Some(rng.range(0.05, 0.5)),
+            rng.log10(-3.0, 0.0),
+            rng.log10(-3.0, 0.0),
+            rng.log10(-4.0, -1.0),
+            Some(rng.range(0.001, 0.2)),
         ),
     };
-    let x = f64_u256(x);
+    let x = f64_u256(x_usd * USD);
+    let xf = u256_f64(x);
+    let r = match s {
+        Some(s) => rng.range(0.0, s / 2.0),
+        None => rng.log10(-4.0, -1.3),
+    };
     Draw {
         kind,
         x,
-        y: f64_u256(y),
-        dx: f64_u256(u256_f64(x) * u).max(U256::from(1)),
+        y: f64_u256(y_usd * USD),
+        a: f64_u256(xf * r).max(U256::from(1)),
+        dx: f64_u256(xf * u).max(U256::from(1)),
         s_ppb: s.map(|s| (s * PPB as f64).round() as u64),
     }
 }
 
-/// Plus grand `a` qui laisse passer la victime, par dichotomie sur la simulation.
-fn a_max(lab: &mut Lab, d: &Draw, min_out: U256) -> Result<U256, SimError> {
-    let passes = |lab: &mut Lab, a: U256| -> Result<bool, SimError> {
-        let p = lab.play(&Triplet {
-            x: d.x,
-            y: d.y,
-            a,
-            dx: d.dx,
-            min_out,
-        })?;
-        Ok(!p.victim_reverted)
-    };
-    let cap = U256::from(CAP) - d.x - d.dx;
-    let mut lo = U256::ZERO;
-    let mut hi = d.x.max(U256::from(1));
-    while hi < cap && passes(lab, hi)? {
-        lo = hi;
-        hi = (hi * U256::from(2)).min(cap);
-    }
-    if hi >= cap && passes(lab, hi)? {
-        return Ok(hi);
-    }
-    while hi - lo > U256::from(1) {
-        let mid = lo + (hi - lo) / U256::from(2);
-        if passes(lab, mid)? {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    Ok(lo)
-}
-
 /// Simule un tirage ; `None` si le cas est rejeté.
-fn simulate(
-    lab: &mut Lab,
-    d: Draw,
-    id: usize,
-    seed: u64,
-    rng: &mut Rng,
-) -> Result<Option<Case>, SimError> {
+fn simulate(lab: &mut Lab, d: Draw, id: usize, seed: u64) -> Result<Option<Case>, SimError> {
     let alone = lab
         .play(&Triplet {
             x: d.x,
@@ -229,13 +198,8 @@ fn simulate(
     if alone.is_zero() {
         return Ok(None);
     }
-    let (xf, yf, dxf, vof) = (
-        u256_f64(d.x),
-        u256_f64(d.y),
-        u256_f64(d.dx),
-        u256_f64(alone),
-    );
-    let r = 1.0 - (vof * xf) / (dxf * yf);
+    let (xf, af, dxf) = (u256_f64(d.x), u256_f64(d.a), u256_f64(d.dx));
+    let r = af / xf;
     let u = dxf / xf;
 
     let (s, min_out) = match d.s_ppb {
@@ -244,38 +208,28 @@ fn simulate(
             (s, alone * U256::from(PPB - ppb.min(PPB)) / U256::from(PPB))
         }
         None => {
-            // r = s/2 exactement : s = 2r ; min_out = vo·(1 − s) en arithmétique exacte,
-            // (1 − 2r) = (2·vo·x − Δx·y) / (Δx·y).
-            let num = U256::from(2) * alone * d.x;
-            let den = d.dx * d.y;
-            if num <= den {
+            // r = s/2 exactement : s = 2a/x, donc 1 − s = (x − 2a)/x, en entiers exacts.
+            let two_a = U256::from(2) * d.a;
+            if two_a >= d.x {
                 return Ok(None);
             }
-            (2.0 * r, alone * (num - den) / den)
+            (2.0 * r, alone * (d.x - two_a) / d.x)
         }
     };
-    // Règle de rejet, en flottants comme dans la spécification.
-    if r.is_nan() || r < 0.0 || r > s / 2.0 || s >= 1.0 {
+    // Règle de rejet de T1.9, en flottants.
+    if r.is_nan() || r <= 0.0 || r > s / 2.0 || s >= 1.0 {
         return Ok(None);
     }
 
-    let a_max = a_max(lab, &d, min_out)?;
-    if a_max.is_zero() {
-        return Ok(None);
-    }
-    let pick = U256::from(rng.next_u64()) << 64 | U256::from(rng.next_u64());
-    let a = U256::from(1) + pick % a_max;
     let played = lab.play(&Triplet {
         x: d.x,
         y: d.y,
-        a,
+        a: d.a,
         dx: d.dx,
         min_out,
     })?;
     if played.victim_reverted {
-        return Err(SimError(format!(
-            "cas {id} : la victime reverte sous a_max"
-        )));
+        return Ok(None);
     }
     Ok(Some(Case {
         id,
@@ -283,14 +237,13 @@ fn simulate(
         seed,
         x: d.x.to_string(),
         y: d.y.to_string(),
-        a: a.to_string(),
+        a: d.a.to_string(),
         dx: d.dx.to_string(),
         s,
         min_out: min_out.to_string(),
         u,
         r,
         victim_out_alone: alone.to_string(),
-        a_max: a_max.to_string(),
         revm: Outcome {
             profit: played.profit.to_string(),
             front_out: played.front_out.to_string(),
@@ -323,7 +276,7 @@ pub fn generate(lab: &mut Lab, seed: u64) -> Result<(Vec<Case>, usize), SimError
                 return Err(SimError(format!("trop de rejets pour {kind:?}")));
             }
             let d = draw(kind, &mut rng);
-            match simulate(lab, d, cases.len(), seed, &mut rng)? {
+            match simulate(lab, d, cases.len(), seed)? {
                 Some(c) => cases.push(c),
                 None => rejected += 1,
             }

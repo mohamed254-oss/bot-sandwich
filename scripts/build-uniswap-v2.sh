@@ -2,6 +2,10 @@
 # Compile Uniswap v2-core (commit figé) avec solc 0.5.16, comme en production
 # (optimiseur, 999999 runs). Le code Uniswap (GPL-3.0) n'est pas copié dans le
 # dépôt : il est téléchargé dans .cache/.
+#
+# ADR-001 §7 : les fixtures d'oracle utilisent un pool à FRAIS NULS. Seule
+# modification du code officiel : `amountIn.mul(3)` devient `amountIn.mul(0)` dans
+# UniswapV2Pair.swap (les deux lignes du calcul de k). Rien d'autre ne change.
 # Compile aussi le banc oracle/SandwichLab.sol avec solc 0.8.28.
 # Sorties : .cache/uniswap-v2/out/{UniswapV2Factory,ERC20}.bin, .cache/oracle/SandwichLab.bin
 set -euo pipefail
@@ -20,7 +24,10 @@ fi
 if [ ! -d "$CACHE/v2-core/.git" ]; then
   git clone -q https://github.com/Uniswap/v2-core.git "$CACHE/v2-core"
 fi
-git -C "$CACHE/v2-core" checkout -q "$COMMIT"
+git -C "$CACHE/v2-core" checkout -q -f "$COMMIT"
+PAIR="$CACHE/v2-core/contracts/UniswapV2Pair.sol"
+sed -i 's/amount0In\.mul(3)/amount0In.mul(0)/; s/amount1In\.mul(3)/amount1In.mul(0)/' "$PAIR"
+[ "$(grep -c 'In\.mul(0)' "$PAIR")" -eq 2 ] || { echo "patch frais nuls non appliqué" >&2; exit 1; }
 
 rm -rf "$CACHE/out"
 "$SOLC" --optimize --optimize-runs 999999 --evm-version istanbul --bin \

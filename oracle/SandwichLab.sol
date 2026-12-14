@@ -4,8 +4,8 @@ pragma solidity 0.8.28;
 /// Banc d'essai de l'oracle : rejoue un triplet achat / victime / vente sur une
 /// vraie paire Uniswap v2 (bytecode officiel, solc 0.5.16) et mesure le profit
 /// par différence de soldes. Aucune formule de pricer ici : seul
-/// `getAmountOut`, recopié de UniswapV2Library, sert à choisir le montant que
-/// chaque swap retire, comme le ferait le routeur.
+/// `getAmountOut` de UniswapV2Library, à frais nuls comme la paire (ADR-001 §7),
+/// sert à choisir le montant que chaque swap retire, comme le ferait le routeur.
 
 interface IERC20 {
     function transfer(address to, uint256 value) external returns (bool);
@@ -24,14 +24,13 @@ interface IUniswapV2Pair {
 }
 
 library Swap {
-    /// Copie de UniswapV2Library.getAmountOut (frais 0,3 %).
+    /// UniswapV2Library.getAmountOut avec frais nuls (997 remplacé par 1000).
     function amountOut(uint256 amountIn, uint256 reserveIn, uint256 reserveOut)
         internal
         pure
         returns (uint256)
     {
-        uint256 inWithFee = amountIn * 997;
-        return (inWithFee * reserveOut) / (reserveIn * 1000 + inWithFee);
+        return (amountIn * reserveOut) / (reserveIn + amountIn);
     }
 
     /// Vend `amountIn` de `tokenIn` sur `pair`, envoie le produit à `to`.
