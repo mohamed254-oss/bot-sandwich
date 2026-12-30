@@ -82,3 +82,24 @@ pub fn check_controls(lab: &mut Lab, file: &str) {
         assert_eq!(outcome(&played), c.expect, "{}", c.note);
     }
 }
+
+/// Cas de contrôle du gate J2, fourni par le gestionnaire (USD, Π arrondi à 9 décimales).
+#[derive(Deserialize)]
+pub struct Manual {
+    pub id: usize,
+    pub x: f64,
+    pub a: f64,
+    pub dx: f64,
+    pub s: f64,
+    pub profit: f64,
+}
+
+/// Demi-unité de la 9e décimale (arrondi des attendus), plus une marge flottante.
+pub const MANUAL_TOL: f64 = 5e-10 + 1e-12;
+
+pub fn manual_cases() -> Vec<Manual> {
+    let path = root().join("fixtures/controle-manuel.json");
+    let cases: Vec<Manual> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(cases.len(), 10);
+    cases
+}
