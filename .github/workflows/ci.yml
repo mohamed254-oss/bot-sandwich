@@ -65,5 +65,7 @@ jobs:
           scripts/gen-oracle-cases.sh "$RUNNER_TEMP/regen"
           for f in fixtures/oracle/cas-*.json; do cmp "$f" "$RUNNER_TEMP/regen/$(basename "$f")"; done
           [ "$(ls "$RUNNER_TEMP/regen" | wc -l)" -eq 200 ]
+      - name: D2.3 et D2.4 exécuteur revm à frais nuls, puis test des frais à 0,3 %
+        run: cargo test -p oracle --release --locked -- --ignored
       - name: T1.10 les 200 Π rejoués sur Anvil égalent la simulation revm
         run: scripts/oracle-lab.sh fixtures/oracle --check > "$RUNNER_TEMP/pi.jsonl" && diff "$RUNNER_TEMP/pi.jsonl" fixtures/oracle/pi-anvil.jsonl

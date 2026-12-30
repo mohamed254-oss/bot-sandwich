@@ -1,0 +1,18 @@
+[
+  {
+    "note": "Paire v2 officielle à 0,3 %. x = y = 1000e18, a = dx = 10e18, minOut = 0. Attendus calculés hors du dépôt, swap par swap, en entiers exacts : out = in·997·R_out / (R_in·1000 + in·997). À frais nuls ce cas rend 0,198 ; à 0,3 % il rend 0,137.",
+    "x": "1000000000000000000000", "y": "1000000000000000000000",
+    "a": "10000000000000000000", "dx": "10000000000000000000", "min_out": "0",
+    "expect": {"profit": "137216192144434210", "front_out": "9871580343970612988",
+               "victim_out": "9678304601086907446", "back_out": "10137216192144434210",
+               "victim_reverted": false}
+  },
+  {
+    "note": "Même pool, victime dix fois plus petite (dx = 1e18) : profit positif à frais nuls, perte à 0,3 %.",
+    "x": "1000000000000000000000", "y": "1000000000000000000000",
+    "a": "10000000000000000000", "dx": "1000000000000000000", "min_out": "0",
+    "expect": {"profit": "-39752416945464020", "front_out": "9871580343970612988",
+               "victim_out": "976420339918972359", "back_out": "9960247583054535980",
+               "victim_reverted": false}
+  }
+]
