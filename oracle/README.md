@@ -19,3 +19,11 @@ Générer les cas (T1.9) et les rejouer sur Anvil (T1.10) :
 scripts/gen-oracle-cases.sh                       # fixtures/oracle/cas-*.json
 scripts/oracle-lab.sh fixtures/oracle --check     # 200 Π, comparés à revm
 ```
+
+Exécuteur revm (`crates/oracle/tests/executeur.rs`, frais nuls) et test des frais
+(`crates/oracle/tests/frais.rs`, paire officielle à 0,3 % via `SandwichLabFrais.sol`) :
+
+```sh
+scripts/build-uniswap-v2.sh
+cargo test -p oracle --release -- --ignored
+```
